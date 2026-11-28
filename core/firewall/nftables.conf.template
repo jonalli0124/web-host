@@ -1,0 +1,40 @@
+#!/usr/sbin/nft -f
+# web-host firewall (plain Linux). Copy to /etc/nftables.conf, fill in the placeholders, `nft -c -f` to check,
+# then `systemctl enable --now nftables`. Keep a console open the first time, in case you lock yourself out.
+#   <lan-cidr>       your home network, e.g. 192.0.2.0/24
+#   <publisher-ip>   the trusted LAN box that pushes files in (SSH)
+#   <admin-ip>       where you administer from (SSH); may be the same box
+
+flush ruleset
+
+define LAN = <lan-cidr>
+define PUBLISHER = <publisher-ip>
+define ADMIN = <admin-ip>
+
+table inet webhost {
+	# Cloudflare's published ranges (https://www.cloudflare.com/ips/). Refresh them now and then.
+	set cloudflare4 { type ipv4_addr; flags interval; elements = { <cloudflare-ipv4-ranges> } }
+	set cloudflare6 { type ipv6_addr; flags interval; elements = { <cloudflare-ipv6-ranges> } }
+
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ct state established,related accept
+		iif lo accept
+		meta l4proto { icmp, ipv6-icmp } accept
+
+		ip saddr { $PUBLISHER, $ADMIN } tcp dport 22 accept
+
+		# exposure: lan-only -- keep this line, delete the two below.
+		ip saddr $LAN tcp dport 443 accept
+		# exposure: public-behind-cloudflare -- keep these two, delete the line above.
+		# ip saddr @cloudflare4 tcp dport 443 accept
+		# ip6 saddr @cloudflare6 tcp dport 443 accept
+	}
+
+	chain output {
+		type filter hook output priority 0; policy accept;
+		ct state established,related accept
+		# The web host never starts a connection into the LAN.
+		ip daddr $LAN drop
+	}
+}

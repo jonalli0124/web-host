@@ -1,0 +1,30 @@
+# /etc/systemd/system/scoreboard.service -- a tightly sandboxed score server.
+[Unit]
+Description=Leaderboard inbox (web-host module)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/scoreboard/scoreboard.py --listen 127.0.0.1:8090 --state /var/lib/scoreboard
+DynamicUser=yes
+StateDirectory=scoreboard
+# No network except loopback: it can't reach the LAN or the internet.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=64M
+TasksMax=16
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

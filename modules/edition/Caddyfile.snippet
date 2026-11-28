@@ -1,0 +1,30 @@
+# Module: edition. Put inside the site block, before file_server (or `import` it).
+@edition_page path /edition.html
+handle @edition_page {
+	header Cache-Control "no-store, max-age=0"
+	header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'"
+	file_server
+}
+
+@eink_png {
+	path /eink/current.png
+	method GET HEAD
+}
+handle @eink_png {
+	header Cache-Control "no-cache"
+	file_server
+}
+
+@eink_index {
+	path /eink/index.json
+	method GET HEAD
+}
+handle @eink_index {
+	header Cache-Control "no-cache"
+	header Content-Type "application/json; charset=utf-8"
+	file_server
+}
+
+handle /eink/* {
+	respond 404
+}

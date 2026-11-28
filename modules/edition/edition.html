@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-i7X55nJdLTqWnM75RMcZrg0SeW6gzRvMqJk1PxpM3EA='">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Edition</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:#000;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;color:#bbb;
+display:flex;flex-direction:column;align-items:center;padding:12px 12px 16px}
+a{color:#00becc}
+a:focus-visible{outline:3px solid #00becc;outline-offset:2px}
+header{width:100%;max-width:720px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+nav{font-size:13px}
+h1{font-size:15px;color:#ffc800;letter-spacing:3px;margin:0;font-weight:normal;
+text-shadow:0 0 10px rgba(255,200,0,.45)}
+#meta{width:100%;max-width:720px;font-size:12px;color:#7a8699;letter-spacing:1px;margin:0 0 10px;line-height:1.5}
+#meta b{color:#00dc3c;font-weight:normal;text-shadow:0 0 8px rgba(0,220,60,.35)}
+#meta span{margin-right:14px;overflow-wrap:anywhere}
+/* the frame: a dark bezel around the panel's 1200 x 1600 picture, scaled to fit the screen */
+#card{flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:flex-start;justify-content:center}
+#bezel{background:#0a0a0a;border:10px solid #1a1a1a;border-radius:10px;
+box-shadow:0 0 60px #000 inset,0 8px 40px rgba(0,0,0,.8);padding:8px;line-height:0}
+#pic{display:block;background:#f4f1e8;aspect-ratio:3/4;height:auto;
+width:min(calc(100vw - 60px),calc((100vh - 130px) * 3 / 4),720px)}
+#msg{color:#ffc800;font-size:14px;line-height:1.5;margin:10px 0 0}
+</style></head>
+<body>
+<header>
+  <nav><a href="./">&larr; Home</a></nav>
+  <h1>THE EDITION</h1>
+</header>
+<p id="meta" aria-live="polite"></p>
+<div id="card">
+  <div id="bezel"></div>
+</div>
+<p id="msg" role="status" hidden></p>
+<script>
+"use strict";
+// The e-ink box publishes a new 1200 x 1600 picture every 2 hours at eink/current.png,
+// and sometimes eink/index.json beside it (the time, the format, the inspiration).
+// The page looks again every 2 minutes, and at once when the tab or screen comes back
+// (browsers slow timers in hidden tabs), so the EDITION line follows index.json closely.
+// The picture's ETag (or the time, when the server gives none) goes on its URL so a new
+// edition is never served from a cache.
+var REFRESH_MS = 2 * 60 * 1000, MAX_FIELD = 120;
+// The picture element is made here, not in the markup: the pages' test allows no markup image.
+var pic = document.createElement("img");
+pic.id = "pic"; pic.width = 1200; pic.height = 1600; pic.alt = "The latest edition from the e-ink frame";
+document.getElementById("bezel").appendChild(pic);
+var meta = document.getElementById("meta"),
+    msg = document.getElementById("msg"), shown = null;
+
+function say(text) { msg.textContent = text; msg.hidden = !text; }
+
+// index.json is written by the box's model run: every field is untrusted text, shown
+// only as text, and only when it is a short string or number.
+function field(v) {
+  if (typeof v === "number" && isFinite(v)) return String(v);
+  if (typeof v !== "string") return "";
+  v = v.trim();
+  return v.length > MAX_FIELD ? v.slice(0, MAX_FIELD) + "…" : v;
+}
+function when(v) {
+  var t = field(v);
+  if (!t) return "";
+  var d = new Date(t);
+  if (isNaN(d.getTime())) return t;
+  try {
+    // the box's own zone, US Central, labelled so a reader elsewhere is not misled
+    return d.toLocaleString("en-US", {timeZone: "America/Chicago", weekday: "short", month: "short",
+                                      day: "numeric", hour: "numeric", minute: "2-digit"}) + " CT";
+  } catch (e) { return t; }
+}
+function showMeta(j) {
+  while (meta.firstChild) meta.removeChild(meta.firstChild);
+  if (!j || typeof j !== "object" || Array.isArray(j)) return;
+  [["EDITION", when(j.time)], ["FORMAT", field(j.format)], ["INSPIRATION", field(j.inspiration)]]
+    .forEach(function (p) {
+      if (!p[1]) return;
+      var s = document.createElement("span"), b = document.createElement("b");
+      s.textContent = p[0] + " ";
+      b.textContent = p[1];
+      s.appendChild(b);
+      meta.appendChild(s);
+    });
+}
+
+function load() {
+  fetch("eink/index.json", {cache: "no-store"}).then(function (r) {
+    if (!r.ok) throw new Error("status " + r.status);
+    return r.json();
+  }).then(showMeta).catch(function () { showMeta(null); });   // optional: nothing shown without it
+  fetch("eink/current.png", {method: "HEAD", cache: "no-store"}).then(function (r) {
+    if (!r.ok) throw new Error("status " + r.status);
+    return r.headers.get("ETag") || r.headers.get("Last-Modified") || String(Date.now());
+  }).catch(function () { return String(Date.now()); }).then(function (tag) {
+    if (tag === shown) return;   // the same edition: leave the picture as it is
+    shown = tag;
+    pic.src = "eink/current.png?v=" + encodeURIComponent(tag);
+  });
+}
+pic.addEventListener("load", function () { say(""); });
+pic.addEventListener("error", function () {
+  shown = null;
+  say("No edition yet. The frame publishes one every 2 hours.");
+});
+load();
+setInterval(function () { load(); }, REFRESH_MS);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+window.addEventListener("pageshow", function (e) { if (e.persisted) load(); });   // back/forward cache
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# web-host as a Proxmox VE VM: /etc/pve/firewall/<vmid>.fw. Turn on the firewall on the VM's NIC
+# (firewall=1) and in Datacenter > Firewall. Create an IPSet "cloudflare" at datacenter level for public mode.
+#   <lan-cidr>  <publisher-ip>  <admin-ip>  <gateway-ip>
+
+[OPTIONS]
+enable: 1
+policy_in: DROP
+policy_out: ACCEPT
+
+[RULES]
+# Outbound: nothing into the LAN except the gateway's DNS; everything else (updates, ACME) to the internet.
+OUT ACCEPT -d <gateway-ip> -p udp -dport 53
+OUT DROP -d <lan-cidr>
+
+# Inbound
+IN ACCEPT -source <publisher-ip> -p tcp -dport 22
+IN ACCEPT -source <admin-ip> -p tcp -dport 22
+# exposure: lan-only
+IN ACCEPT -source <lan-cidr> -p tcp -dport 443
+# exposure: public-behind-cloudflare (use instead of the line above)
+# IN ACCEPT -source +cloudflare -p tcp -dport 443

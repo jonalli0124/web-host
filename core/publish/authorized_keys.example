@@ -1,0 +1,4 @@
+# /home/deploy/.ssh/authorized_keys on the web host (one line). The key can only write files under /srv/site,
+# only from the publisher's address, with no shell, forwarding or pty. Needs the `rrsync` script (Debian: rsync
+# package, /usr/bin/rrsync). The user `deploy` owns /srv/site; Caddy only reads it.
+restrict,from="<publisher-ip>",command="/usr/bin/rrsync /srv/site" ssh-ed25519 AAAA...publisher-key... deploy@<publisher>

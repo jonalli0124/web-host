@@ -1,0 +1,43 @@
+# web-host core Caddyfile. Copy to /etc/caddy/Caddyfile and fill in the <placeholders>.
+#
+# exposure: lan-only
+#   - Use an internal certificate: `tls internal` (Caddy's own CA; trust it once on your devices), or a certificate
+#     for a name you own via the DNS challenge.
+# exposure: public-behind-cloudflare
+#   - Use a Cloudflare Origin Certificate (Full (strict) in Cloudflare's SSL settings):
+#     `tls /etc/caddy/origin.pem /etc/caddy/origin.key`.
+
+{
+	admin localhost:2019
+	# No automatic HTTPS redirects on :80; the web host listens on 443 only.
+	auto_https disable_redirects
+}
+
+<site>:443 {
+	# Pick one, see above:
+	tls internal
+	# tls /etc/caddy/origin.pem /etc/caddy/origin.key
+
+	root * /srv/site
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# A strict default; a module's page may set its own, stricter or looser for its own path.
+		Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+		-Server
+	}
+
+	# Modules add their routes here (see modules/*/Caddyfile.snippet).
+	# import /etc/caddy/modules/*.caddy
+
+	# Hidden files (.git, .env) are never served.
+	@hidden path */.*
+	respond @hidden 404
+
+	file_server
+}
