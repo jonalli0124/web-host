@@ -1,0 +1,17 @@
+# Module: design-station (go-live stage 2: the crew station). Put inside the site block, before file_server (or
+# `import` it, after modules/design if that is installed; the two do not overlap).
+# Gives /station and /station/* the narrowest policy the station page can live with: files from this site only, no
+# inline style, no inline script, no data: images, no fonts, nothing remote. The station's own design files live in its
+# own folder (/station/qb/), so this handle serves them too: no separate assets route is needed.
+#
+# Install this and delete the site's old per-path rule for /station/* in the SAME edit and the SAME reload
+# (README, "Deploy"). Switch the page source first: the new page also runs under the old, looser policy.
+
+@design_station {
+	path /station /station/*
+	not path */.*
+}
+handle @design_station {
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	file_server
+}

@@ -147,9 +147,7 @@ Assets in `<root>/assets/qb/` can stay: no old page links them.
 
 ## Later stages (each its own change)
 
-- **Station:** when `crew-station/web/index.html` has switched (no inline `style=`, the two stylesheet links, the two
-  scripts), add `/station/*` to an `@design_app` path list with this same policy (plus `data:` in `img-src` only if the
-  page needs it) and delete the station's old header in the same edit.
+- **Station:** built as [`modules/design-station/`](../design-station/) (stage 2): its own snippet, README, deploy order and rollback.
 - **Gallery:** only after the host-side page check for generated archive pages is widened. A static policy
   (`style-src 'self'; img-src 'self'`, no script) for `/archive.html` and `/eink/archive/*.html`; the archive pictures
   (`.jpg`, `.png` under `/eink/archive/`) need a route too (the edition module answers 404 for them): read how the
