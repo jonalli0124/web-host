@@ -21,6 +21,7 @@ setup needs and **optional modules** you add one by one. It is cheap to run and 
 | [`core/`](core/) | yes | Caddyfile template, firewall template, push-in publisher, health check |
 | [`modules/edition/`](modules/edition/) | optional | Shows a [Paperboy](https://github.com/jonalli0124/paperboy) e-ink edition: `/eink/current.png` and an Edition page whose date line follows `index.json` |
 | [`modules/ticker-feed/`](modules/ticker-feed/) | optional | Serves small JSON or text feeds for a desk ticker or display |
+| [`modules/design/`](modules/design/) | optional | Serves self-hosted design files and a strict policy for the root page (stage 1: `/` and `/index.html` only) |
 | [`modules/leaderboard-inbox/`](modules/leaderboard-inbox/) | optional | The one inbound path: a rate-limited score inbox, scored server-side, that never touches the LAN |
 
 Each module's README says what it needs from core and what it exposes. Leave out what you don't use.
