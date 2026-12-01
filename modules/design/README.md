@@ -38,9 +38,10 @@ first and the policy second: at no moment is the page blocked. The reverse order
 
 0. **Back up** the live Caddy files, and keep the current `index.html`:
    ```sh
-   [ ! -e /etc/caddy.bak-stage1 ] && sudo cp -aT /etc/caddy /etc/caddy.bak-stage1   # refuses if a backup exists; -T never nests
+   [ ! -e /etc/caddy.bak-stage1 ] && sudo cp -aT /etc/caddy /etc/caddy.bak-stage1 \
+     || echo "backup exists: check its date before going on (ls -ld --time-style=full-iso /etc/caddy.bak-stage1)"   # -T never nests
    ```
-   (`cp -a /srv/public/index.html /srv/public/index.html.prev`; `/srv/site` is only the template's default root, use the `root` your live Caddyfile names, here `/srv/public`).
+   (`cp -a <root>/index.html <root>/index.html.prev`, where `<root>` is the live site's root, e.g. `/srv/public`; `/srv/site` is only the template's default root, so use the `root` your live Caddyfile names. Delete `index.html.prev` once the change is confirmed: the root serves it.) Also take a pre-change capture of `/` and the other paths in Verify (`curl -sI`), to compare against.
 1. **Push the assets.** Static files no page links yet; harmless. The files are listed by
    `python3 -B projects/queens-bridge-design/root_page.py --list` in the home repository, and
    `root_page.py --copy DIR` writes them. Push `DIR` to `/srv/public/assets/qb/` with `core/publish/push.sh`.
@@ -73,7 +74,7 @@ Expected hits, and what to do with each:
 | `modules/edition` (`/edition.html`, its script hash, `style-src 'unsafe-inline'`) | keep: unchanged in stage 1 |
 | a rule for the station (`/station/*`), with `'unsafe-inline'` for script and style | keep until stage 2 |
 | `@archive` and its `header @archive ...` lines (gallery) | keep until stage 3 |
-| **a deferred root header: one with `defer`, a `>` prefix, or a block that also holds a `-` delete (it is applied last and overrides the module)** | **delete it too; the verify step (exactly one policy header on `/`) catches it if missed** |
+| **a deferred root header: one with `defer`, a `>` prefix, or a block that also holds a `-` delete (it is applied last and overrides the module)** | **delete it too; a missed one leaves exactly one header with the OLD value, so the verify step must check the value equals the table above (the `grep -cF` line), not count headers** |
 | **a matcher naming `/` and/or `/index.html` and the `header` (or `handle`/`route`) that sets a policy with `'unsafe-inline'` for them** | **delete the matcher and its header block** (or the whole `handle` block, if it is one) |
 
 Delete the old root rule entirely rather than leaving it next to the module. If the old rule is a `handle` or `route`
@@ -102,8 +103,15 @@ for p in /edition.html /trivia.html /facts.html /psychopath.html /archive.html /
   echo "$p"; curl -sI "https://<site>$p" | grep -iE '^HTTP|content-security-policy'; done        # same as before the change
 ```
 
-Expected for `/` and `/index.html`: exactly one `Content-Security-Policy` header, equal to the table above, and
-`Cache-Control: no-store, max-age=0`. The other paths must show the same policies they showed in your pre-change
+Expected for `/` and `/index.html`: one `Content-Security-Policy` header whose value is exactly the table's policy (a
+count of headers is not enough: a stale deferred header leaves one header with the old value), and
+`Cache-Control: no-store, max-age=0`. This must print 1:
+
+```sh
+curl -sI https://<site>/ | grep -cF "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+```
+
+The other paths must show the same policies they showed in your pre-change
 capture (take one before step 3). Then open `https://<site>/` with the developer console open: no policy error, no
 request to another host, and the quote moves; within 30 seconds `banner.json` refreshes (Network tab).
 
@@ -115,13 +123,13 @@ The page works under both policies, so rolling back the policy needs no page cha
 sudo rm -f /etc/caddy/modules/design.caddy            # the new policy is not in the backup, so remove it first
 sudo cp -aT /etc/caddy.bak-stage1 /etc/caddy           # then restore the old Caddyfile and modules
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
-curl -sI https://<site>/ | grep -i content-security-policy   # must show the OLD root policy again, once
+curl -sI https://<site>/ | grep -i content-security-policy   # must equal the OLD root policy in your pre-change capture, once
 ```
 
 The `rm` comes first because a copy from the backup never removes a file the backup does not hold: without it the
 new module stays live next to the restored old rule, and the module wins.
 
-To roll back the page as well, restore `/srv/public/index.html.prev` as `index.html` (and put the previous `feed_server.py` back) with the same push.
+To roll back the page as well, restore `/srv/public/index.html.prev` as `index.html` and put the previous `feed_server.py` back (the workbench would otherwise rebuild `index.html` from the new source and overwrite the restored file) with the same push.
 Assets in `/srv/public/assets/qb/` can stay: no old page links them.
 
 ## Later stages (each its own change)
