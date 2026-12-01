@@ -11,13 +11,16 @@ URL="${1:?usage: check.sh https://<site> [path] [max-age-minutes] [min-cert-days
 FRESH_PATH="${2:-}"
 MAX_AGE_MIN="${3:-150}"
 MIN_CERT_DAYS="${4:-14}"
+case "$MIN_CERT_DAYS" in
+  ''|*[!0-9]*) echo "FAIL min-cert-days must be a whole number of days"; exit 1;;
+esac
 fail=0
 
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$URL/")
 if [ "$code" = 200 ]; then echo "OK   site answers ($code)"; else echo "FAIL site answers ($code)"; fail=1; fi
 
 host=$(echo "$URL" | sed -E 's#^https://([^/:]+).*#\1#')
-if [ "$MIN_CERT_DAYS" = 0 ]; then
+if [ "$MIN_CERT_DAYS" -eq 0 ]; then
   echo "SKIP TLS expiry (min-cert-days is 0)"
 else
   end=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
