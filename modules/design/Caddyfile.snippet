@@ -1,0 +1,28 @@
+# Module: design. Put inside the site block, before file_server (or `import` it).
+# Serves the self-hosted design files (one stylesheet from a library, our own stylesheets, two small scripts, SVG shapes)
+# and sets the narrowest policy the pages that use them can live with: files from this site only, no inline style, no
+# inline script, nothing remote. Edit the path lists to the pages you publish.
+
+@design_assets path /assets/qb/*
+handle @design_assets {
+	header Cache-Control "public, max-age=300"
+	file_server
+}
+
+# Pages with no script: a gallery and its edition pages. Pictures from this site only; no data: images.
+@design_static path /archive.html /eink/archive/*.html
+handle @design_static {
+	header Cache-Control "no-store, max-age=0"
+	header Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	header X-Robots-Tag "noindex, nofollow"
+	file_server
+}
+
+# Pages with a script that reads this site's own data (a live ticker, a dashboard). data: images only for the library's
+# form-control icons (a select arrow, a checkbox tick). connect-src 'self': the page may fetch from this site, nowhere else.
+@design_app path / /index.html /station/*
+handle @design_app {
+	header Cache-Control "no-store, max-age=0"
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	file_server
+}
