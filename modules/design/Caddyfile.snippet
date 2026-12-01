@@ -1,0 +1,26 @@
+# Module: design (stage 1: the root page only). Put inside the site block, before file_server (or `import` it).
+# Serves the self-hosted design files and gives the root page the narrowest policy it can live with: files from this
+# site only, no inline style, no inline script, nothing remote. Only the paths below get it; every other path keeps the
+# core default or its own module's policy. The station and the gallery are NOT listed: add their paths in the change
+# that switches their page source (README, "Later stages").
+#
+# Switch the root page's source (feed_server.py PREVIEW, regenerated index.html) and this block in the SAME reload, and
+# delete the site's old per-path header for `/` in that same edit (README, "Deploy").
+
+# The design files. Hidden files (a dot in any path segment) are never served from here.
+@design_assets {
+	path /assets/qb/*
+	not path */.*
+}
+handle @design_assets {
+	header Cache-Control "public, max-age=300"
+	file_server
+}
+
+# The root page: one script file that reads this site's own banner.json. No form control, so no data: images.
+@design_root path / /index.html
+handle @design_root {
+	header Cache-Control "no-store, max-age=0"
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	file_server
+}
