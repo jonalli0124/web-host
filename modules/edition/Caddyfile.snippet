@@ -2,7 +2,9 @@
 @edition_page path /edition.html
 handle @edition_page {
 	header Cache-Control "no-store, max-age=0"
-	header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'"
+	# The script hash must equal the one in edition.html's meta tag (README: how to compute it). Change both in the
+	# same commit as the script, or the page's script is blocked.
+	header Content-Security-Policy "default-src 'none'; script-src 'sha256-i7X55nJdLTqWnM75RMcZrg0SeW6gzRvMqJk1PxpM3EA='; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'"
 	file_server
 }
 

@@ -19,7 +19,7 @@ this module; it is one way to show its output.
 3. The page re-reads `index.json` every 2 minutes and when the tab comes back. A failed read keeps the line it has.
    The picture's ETag goes on its URL, so a new edition is never served from a cache.
 
-The page sets its own Content-Security-Policy with a `sha256` of its script. If you edit the script, update the hash:
+The page pins its script by a `sha256` hash, in its own `<meta>` Content-Security-Policy and in the header that `Caddyfile.snippet` sends (the two are the same value). If you edit the script, run this and put the result in both places, in the same commit:
 
 ```sh
 python3 -c "import re,hashlib,base64,sys;s=open(sys.argv[1]).read();b=re.search(r'<script>(.*?)</script>',s,re.S).group(1);print('sha256-'+base64.b64encode(hashlib.sha256(b.encode()).digest()).decode())" edition.html
