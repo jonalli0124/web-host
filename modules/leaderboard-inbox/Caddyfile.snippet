@@ -7,7 +7,9 @@ handle @score_post {
 	request_body {
 		max_size 1KB
 	}
-	reverse_proxy 127.0.0.1:8090
+	reverse_proxy 127.0.0.1:8090 {
+		header_down -Content-Security-Policy
+	}
 }
 
 @board_get {
@@ -16,7 +18,9 @@ handle @score_post {
 }
 handle @board_get {
 	header Cache-Control "public, max-age=10"
-	reverse_proxy 127.0.0.1:8090
+	reverse_proxy 127.0.0.1:8090 {
+		header_down -Content-Security-Policy
+	}
 }
 
 handle /api/* {
