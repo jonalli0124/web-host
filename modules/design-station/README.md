@@ -42,30 +42,43 @@ Run the commands below **on the web host**, as the account that can `sudo`. Each
 
 ### 0. Back up and capture (web host)
 
-Each block runs in a subshell, so a failure stops the block and never closes your SSH session. A failed copy deletes
-what it half-made (a partial folder must never pass for a backup on the next run), and an existing backup is kept only
-if it is complete. Set `ROOT` to `<root>` first.
+Each block runs in a subshell, so a failure stops the block and never closes your SSH session. A copy that fails or is
+interrupted (HUP, INT or TERM, as an SSH drop sends) deletes what it half-made. A backup counts as complete only when
+`diff -r` proved the copy identical and a marker file was written **after** that: `~/caddy.bak-stage2.ok` and
+`~/station.prev.ok`, both outside the folders they vouch for (a marker inside `<root>` would be public). A backup with no
+marker, or a Caddy backup with a `Caddyfile` but no `modules/`, is refused, here and in the rollbacks. A copy killed hard
+(SIGKILL, power) leaves a folder with no marker, which the block refuses. Set `ROOT` to `<root>` first (the block stops
+if it is unset).
 
 ```sh
 # web host
 ROOT=/srv/public     # <root>: the root your live Caddyfile names
 (
+ROOT="${ROOT:?set ROOT to <root>, the root your live Caddyfile names}"
+ok_caddy() { [ -f "$1/Caddyfile" ] && [ -d "$1/modules" ]; }
+ok_old() { [ -f "$1/index.html" ] && ! grep -q 'qb/qb-station.css' "$1/index.html"; }
 if [ -e /etc/caddy.bak-stage2 ]; then
-  [ -f /etc/caddy.bak-stage2/Caddyfile ] && echo "caddy backup exists, keeping it: check its date (ls -ld --time-style=full-iso /etc/caddy.bak-stage2)" \
-    || { echo "/etc/caddy.bak-stage2 exists but holds no Caddyfile: sudo rm -rf it, then run this block again"; exit 1; }
+  if [ -f "$HOME/caddy.bak-stage2.ok" ] && ok_caddy /etc/caddy.bak-stage2; then echo "caddy backup exists and is verified, keeping it: check its date (ls -ld --time-style=full-iso /etc/caddy.bak-stage2)"
+  else echo "/etc/caddy.bak-stage2 has no verified marker, or holds no Caddyfile or no modules/: sudo rm -rf it and ~/caddy.bak-stage2.ok, then run this block again"; exit 1; fi
 else
-  sudo cp -aT /etc/caddy /etc/caddy.bak-stage2 && [ -f /etc/caddy.bak-stage2/Caddyfile ] \
-    || { sudo rm -rf /etc/caddy.bak-stage2; echo "caddy backup FAILED, partial copy removed: stop"; exit 1; }   # -T never nests
+  ok_caddy /etc/caddy || { echo "/etc/caddy holds no Caddyfile or no modules/ (create modules/ with sudo mkdir first): stop"; exit 1; }
+  rm -f "$HOME/caddy.bak-stage2.ok"
+  trap 'sudo rm -rf /etc/caddy.bak-stage2 "$HOME/caddy.bak-stage2.ok"; echo "interrupted, partial caddy copy removed: stop"; exit 1' HUP INT TERM
+  if sudo cp -aT /etc/caddy /etc/caddy.bak-stage2 && ok_caddy /etc/caddy.bak-stage2 && sudo diff -rq /etc/caddy /etc/caddy.bak-stage2 && touch "$HOME/caddy.bak-stage2.ok"; then echo "caddy backup ok"   # -T never nests
+  else sudo rm -rf /etc/caddy.bak-stage2 "$HOME/caddy.bak-stage2.ok"; echo "caddy backup FAILED, partial copy removed: stop"; exit 1; fi
+  trap - HUP INT TERM
 fi
 # the served station, kept OUTSIDE <root> (a copy inside it would be public). Only the OLD station is backed up.
-ok_old() { [ -f "$1/index.html" ] && ! grep -q 'qb/qb-station.css' "$1/index.html"; }
 if [ -e "$HOME/station.prev" ]; then
-  if ok_old "$HOME/station.prev"; then echo "station.prev exists and holds the old station: keeping it"
-  else echo "station.prev exists but is NOT a complete old station: rm -rf it, then run this block again"; exit 1; fi
+  if [ -f "$HOME/station.prev.ok" ] && ok_old "$HOME/station.prev"; then echo "station.prev is verified (marker present): keeping it"
+  else echo "station.prev has no verified marker, or is not the old station: rm -rf it and ~/station.prev.ok, then run this block again"; exit 1; fi
 else
   ok_old "$ROOT/station" || { echo "$ROOT/station is not the old station (no index.html, or already the new page): stop"; exit 1; }
-  if mkdir -p "$HOME/station.prev" && cp -a "$ROOT/station/." "$HOME/station.prev/" && ok_old "$HOME/station.prev"; then echo "station backup ok"
-  else rm -rf "$HOME/station.prev"; echo "station backup FAILED, partial copy removed: stop"; exit 1; fi
+  rm -f "$HOME/station.prev.ok"
+  trap 'rm -rf "$HOME/station.prev" "$HOME/station.prev.ok"; echo "interrupted, partial station copy removed: stop"; exit 1' HUP INT TERM
+  if mkdir -p "$HOME/station.prev" && cp -a "$ROOT/station/." "$HOME/station.prev/" && ok_old "$HOME/station.prev" && diff -rq "$ROOT/station" "$HOME/station.prev" && touch "$HOME/station.prev.ok"; then echo "station backup ok"
+  else rm -rf "$HOME/station.prev" "$HOME/station.prev.ok"; echo "station backup FAILED, partial copy removed: stop"; exit 1; fi
+  trap - HUP INT TERM
 fi
 )
 ```
@@ -77,10 +90,13 @@ not exist yet (so `/station/qb/*` is not in the capture): Cloudflare caches a 40
 ```sh
 # any machine that can reach <site> (the web host works)
 cat > ~/hdr.sh <<'EOS'
-# every response header except the ones that change on each request
-for p in / /index.html /edition.html /trivia.html /facts.html /psychopath.html /archive.html /banner.json /assets/qb/direction.css /station /station/ /station/index.html /station/data/public.json /station/.env /nonexistent; do
-  echo "== $p"; curl -sI "https://<site>$p" | tr -d '\r' | grep -viE '^(date|age|etag|last-modified|content-length|cf-ray|cf-cache-status|server-timing|report-to|nel|alt-svc|set-cookie):' | sort
+# every response header except the ones that change on each request (expires: Cloudflare may add it)
+for p in / /index.html /edition.html /trivia.html /facts.html /psychopath.html /archive.html /banner.json /assets/qb/direction.css /station /station/ /station/index.html /station/data/public.json /nonexistent; do
+  echo "== $p"; curl -sI "https://<site>$p" | tr -d '\r' | grep -viE '^(date|age|etag|last-modified|expires|content-length|cf-ray|cf-cache-status|server-timing|report-to|nel|alt-svc|set-cookie):' | sort
 done
+# /station/.env: status line only. The old station rule's headers (cache-control, x-robots-tag) also covered it; the module
+# leaves hidden paths to the core 404, whose headers legitimately differ, so comparing its headers is a false alarm.
+echo "== /station/.env (status only)"; curl -sI "https://<site>/station/.env" | head -1 | tr -d '\r'
 EOS
 bash ~/hdr.sh > ~/hdr-before.txt; grep -c . ~/hdr-before.txt
 ```
@@ -154,14 +170,14 @@ diff ~/hdr-before.txt ~/hdr-after.txt | grep '^[<>]' | grep -viF 'content-securi
 ```
 
 Expected from the first diff: the `== /station`, `== /station/`, `== /station/index.html` and `== /station/data/public.json`
-blocks change only in their `content-security-policy:` line, from the old policy to the new one; `/station/.env` may
-change from 200 to 404 if the old rule had no hidden-file guard. Every other block is identical. The second command must
+blocks change only in their `content-security-policy:` line, from the old policy to the new one; The `/station/.env` block is its status line only (the module leaves hidden paths to the core 404, so its headers are not compared) and
+may change from 200 to 404 if the old rule had no hidden-file guard. Every other block is identical. The second command must
 print nothing but that optional status line: a `cache-control:` or any other header on the `<` side (old) with no match
 on the `>` side (new) means the old rule's header was lost: copy it into the module's `handle`, reload, and run it again.
 If anything else differs, roll back.
 
 Then open `https://<site>/station/` with the console open: no policy error, no request to another host, every tab
-opens, the map draws. Check a phone width (no sideways scroll). Once confirmed, keep `~/station.prev` (and the workbench's `~/qb/site.prev`) until the next good week, then delete them.
+opens, the map draws. Check a phone width (no sideways scroll). Once confirmed, keep `~/station.prev` and `~/station.prev.ok` (and the workbench's `~/qb/site.prev`) until the next good week, then delete them.
 
 ### 4. Roll back
 
@@ -174,7 +190,7 @@ path. The web host's `~/station.prev` holds the same old station and is the fall
 ```sh
 # web host
 (
-[ -f /etc/caddy.bak-stage2/Caddyfile ] || { echo "REFUSED: /etc/caddy.bak-stage2 holds no Caddyfile"; exit 1; }
+{ [ -f "$HOME/caddy.bak-stage2.ok" ] && [ -f /etc/caddy.bak-stage2/Caddyfile ] && [ -d /etc/caddy.bak-stage2/modules ]; } || { echo "REFUSED: /etc/caddy.bak-stage2 has no verified marker, or holds no Caddyfile or no modules/"; exit 1; }
 sudo rm -f /etc/caddy/modules/design-station.caddy && sudo cp -aT /etc/caddy.bak-stage2 /etc/caddy && sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
 )
 curl -sI https://<site>/station/index.html | grep -i content-security-policy    # must equal the OLD station policy in ~/hdr-before.txt, once
@@ -186,16 +202,25 @@ without it the new module would stay live next to the restored old rule.
 **The page too.** Normal path, on the **workbench**: the home repository's rollback (it stops the timer and any running
 refresh, refuses an unverified `site.prev`, and restores `~/qb/site.prev`). Fallback, only if the workbench is down:
 on the **web host**, restore `~/station.prev` into the served folder. This is the step that can empty the live station,
-so it refuses an unverified copy; and the workbench's timer must stay off meanwhile or it will push the new page back:
+so it refuses an unverified copy (no `~/station.prev.ok`); and the workbench's timer must stay off meanwhile or it will
+push the new page back. Run it in the SSH session of the **same account that took the backup in step 0** (the one that can
+`sudo`, whose `$HOME` holds `~/station.prev`), and set both names by hand, because a new session has neither:
 
 ```sh
-# web host (run as the account that owns <root>/station; the workbench timer must be stopped first; ROOT as in step 0)
+# web host (same account as step 0; the workbench timer must be stopped first)
+ROOT=/srv/public     # <root>, as in step 0
+DEPLOY=deploy        # the account that owns <root>/station (the one the workbench's rsync logs in as)
 (
-P="$HOME/station.prev"
-[ -f "$P/index.html" ] && ! grep -q 'qb/qb-station.css' "$P/index.html" || { echo "REFUSED: $P is not a complete old station"; exit 1; }
-rsync -rt --delete "$P/" "$ROOT/station/"
+ROOT="${ROOT:?set ROOT to <root>}"; DEPLOY="${DEPLOY:?set DEPLOY to the account that owns <root>/station}"
+P="${HOME:?}/station.prev"
+{ [ -f "$HOME/station.prev.ok" ] && [ -f "$P/index.html" ] && ! grep -q 'qb/qb-station.css' "$P/index.html"; } || { echo "REFUSED: $P has no verified marker or is not the old station"; exit 1; }
+[ -d "$ROOT/station" ] || { echo "REFUSED: $ROOT/station is not a directory"; exit 1; }
+sudo rsync -rt --delete --chown="$DEPLOY:" --chmod=D755,F644 "$P/" "$ROOT/station/"
 )
 ```
+
+It runs as root (`sudo`) because the backup sits in the sudo account's home. `--chown` hands the restored files to
+`$DEPLOY`, so the workbench's next rsync, which logs in as that account, can replace them.
 
 ## Checked
 
@@ -209,6 +234,9 @@ this module, on `127.0.0.1` with `tls internal`; read with `curl --http2 -I`:
 - Rollback (remove the module, restore the saved folder, validate, reload) returned the station to the old policy.
 - The station page from the home repository was driven in headless Chromium at 1280 and 390 wide under this exact policy:
   no console error, no policy violation, no request to another host (home repository, `check_csp.js`).
+
+The step 0 blocks and the restore block were run as written on scratch folders (a stand-in `sudo`): fresh, kept with the
+marker, refused without it, an interrupted copy, a failing `cp`, a Caddy backup without `modules/`, `ROOT` unset.
 
 Not checked: the live Caddyfile (it is on the host), Caddy 2.11 itself (a `>` header defers there, covered by the table
 above, not run), the real certificate setup, Cloudflare in front.
