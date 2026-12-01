@@ -27,10 +27,12 @@
 		Referrer-Policy no-referrer
 		X-Frame-Options DENY
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		# A strict default; a module's page may set its own, stricter or looser for its own path.
-		Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
-		-Server
 	}
+	# Kept apart on purpose: a header block with a delete is applied last by Caddy, which would let it overwrite
+	# a module's own policy.
+	header -Server
+	# A strict default, set only when nothing else has set one; a module's page may set its own for its own path.
+	header ?Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
 
 	# Modules add their routes here (see modules/*/Caddyfile.snippet).
 	# import /etc/caddy/modules/*.caddy
