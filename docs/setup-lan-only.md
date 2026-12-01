@@ -20,6 +20,6 @@ family page or a Paperboy frame you look at from home.
    cron or a systemd timer.
 8. **Modules.** Add the ones you want (`modules/*/README.md`); paste each `Caddyfile.snippet` into the site block
    and reload Caddy.
-9. **Check.** `sh core/health/check.sh https://<site>` from the LAN.
+9. **Check.** `sh core/health/check.sh https://<site> "" 150 0` from the LAN. The last `0` skips the certificate-expiry check: `tls internal` certificates last about 12 hours and Caddy renews them itself, so the default 14-day check would always fail.
 
 Undo: stop and disable Caddy, delete `/srv/site` and the `deploy` user, remove the key line.
