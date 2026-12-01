@@ -34,6 +34,8 @@ table inet webhost {
 	chain output {
 		type filter hook output priority 0; policy accept;
 		ct state established,related accept
+		# The host's own LAN address is reached over lo; without this the drop below would match it.
+		oif lo accept
 		# The web host never starts a connection into the LAN.
 		ip daddr $LAN drop
 	}
