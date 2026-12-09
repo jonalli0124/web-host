@@ -1,6 +1,8 @@
 # Module: ticker-feed. List your feed files; anything not listed falls through to the core rules.
+# Add optional companion files (such as /trivia-yesterday.txt or /names.json) to the `path` list when your pages use them.
 @feed {
 	path /banner.json /trivia.txt /facts.txt
+	not path */.*
 	method GET HEAD
 }
 handle @feed {
