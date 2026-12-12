@@ -1,4 +1,13 @@
-# /home/deploy/.ssh/authorized_keys on the web host (one line). The key can only write files under /srv/site,
-# only from the publisher's address, with no shell, forwarding or pty. Needs the `rrsync` script (Debian: rsync
-# package, /usr/bin/rrsync). The user `deploy` owns /srv/site; Caddy only reads it.
+# /home/deploy/.ssh/authorized_keys on the web host. Pick one style per key. Each key can only write files under
+# /srv/site, only from the publisher's address, with no shell, forwarding or pty. The user `deploy` owns /srv/site;
+# Caddy only reads it.
+#
+# Option 1: folder sync with rsync (Debian: rsync package, /usr/bin/rrsync).
 restrict,from="<publisher-ip>",command="/usr/bin/rrsync /srv/site" ssh-ed25519 AAAA...publisher-key... deploy@<publisher>
+#
+# Option 2: rsync-free single-file publisher (copy core/publish/put-only.sh to /usr/local/bin/put-only.sh).
+# Lists allowed relative names one per line in /etc/web-host/put-<key>.names; optional third argument sets the
+# per-key byte cap (default 10485760 = 10 MiB). Avoid mixing an rrsync key (without -munge) and a put-only.sh key
+# on the same account, since rrsync can create symlinks.
+#restrict,from="<publisher-ip>",command="/usr/local/bin/put-only.sh /srv/site /etc/web-host/put-<key>.names" ssh-ed25519 AAAA...publisher-key... deploy@<publisher>
+#restrict,from="<publisher-ip>",command="/usr/local/bin/put-only.sh /srv/site /etc/web-host/put-<key>.names 5242880" ssh-ed25519 AAAA...publisher-key... deploy@<publisher>
