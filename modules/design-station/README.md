@@ -11,7 +11,7 @@ Stage 1 is [`modules/design/`](../design/) (the root page). The two do not overl
 |---|---|
 | **Needs from core** | Caddy; the core `header ?Content-Security-Policy` default, so a module's own policy wins |
 | **Exposes** | a policy for `/station` and `/station/*` (hidden files are a 404) |
-| **Files** | `Caddyfile.snippet` |
+| **Files** | `Caddyfile.snippet` (shared site root) and `Caddyfile.docroot.snippet` (own station docroot) |
 
 ## The policy
 
@@ -31,12 +31,21 @@ station's design files are in its own folder, `/station/qb/`, published by the s
 serves them: **there is no separate assets route and nothing to add before the page** (stage 1 needed one for
 `/assets/qb/`; this stage does not). No `Cache-Control` is set here: the station keeps whatever it has today.
 
+## Two layouts
+
+- **Shared site root (`Caddyfile.snippet`):** the station lives at `<root>/station` inside the site root.
+- **Own docroot (`Caddyfile.docroot.snippet`):** the station lives in its own directory (`<station-root>`), served by
+  `handle_path /station/*` with `root * <station-root>` plus `redir /station /station/ 308`. If your live Caddyfile
+  already has that `handle_path /station/*` block, replace only its `Content-Security-Policy` value (keeping its `root`,
+  `@hidden` 404 guard, and `Cache-Control`) rather than adding a duplicate block.
+
 ## Deploy (the HA session runs this; nothing here deploys itself)
 
 Order: the **page** first (it works under the old and the new policy), the **policy** second. The reverse order cannot
 happen by accident here, because the new policy only exists once step 2 installs it. The home repository's
 `docs/qb-go-live-stage2.md` has the workbench half (the page); this is the host half. `<site>` is the public name;
-`<root>` is the `root` your live Caddyfile names (e.g. `/srv/public`).
+`<root>` is the `root` your live Caddyfile names (e.g. `/srv/public`); `<station-root>` is the station's own folder
+when it does not sit under `<root>/station`.
 
 Run the commands below **on the web host**, as the account that can `sudo`. Each block says where it runs.
 
@@ -47,14 +56,14 @@ interrupted (HUP, INT or TERM, as an SSH drop sends) deletes what it half-made. 
 `diff -r` proved the copy identical and a marker file was written **after** that: `~/caddy.bak-stage2.ok` and
 `~/station.prev.ok`, both outside the folders they vouch for (a marker inside `<root>` would be public). A backup with no
 marker, or a Caddy backup with a `Caddyfile` but no `modules/`, is refused, here and in the rollbacks. A copy killed hard
-(SIGKILL, power) leaves a folder with no marker, which the block refuses. Set `ROOT` to `<root>` first (the block stops
-if it is unset).
+(SIGKILL, power) leaves a folder with no marker, which the block refuses. Set `STATION_DIR` to `<root>/station` (or
+`<station-root>` for the own-docroot layout) first (the block stops if it is unset).
 
 ```sh
 # web host
-ROOT=/srv/public     # <root>: the root your live Caddyfile names
+STATION_DIR=/srv/public/station   # <root>/station, or <station-root> for the own-docroot layout
 (
-ROOT="${ROOT:?set ROOT to <root>, the root your live Caddyfile names}"
+STATION_DIR="${STATION_DIR:?set STATION_DIR to <root>/station or <station-root>}"
 ok_caddy() { [ -f "$1/Caddyfile" ] && [ -d "$1/modules" ]; }
 ok_old() { [ -f "$1/index.html" ] && ! grep -q 'qb/qb-station.css' "$1/index.html"; }
 if [ -e /etc/caddy.bak-stage2 ]; then
@@ -68,15 +77,15 @@ else
   else sudo rm -rf /etc/caddy.bak-stage2 "$HOME/caddy.bak-stage2.ok"; echo "caddy backup FAILED, partial copy removed: stop"; exit 1; fi
   trap - HUP INT TERM
 fi
-# the served station, kept OUTSIDE <root> (a copy inside it would be public). Only the OLD station is backed up.
+# the served station, kept OUTSIDE <root> and <station-root> (a copy inside either would be public). Only the OLD station is backed up.
 if [ -e "$HOME/station.prev" ]; then
   if [ -f "$HOME/station.prev.ok" ] && ok_old "$HOME/station.prev"; then echo "station.prev is verified (marker present): keeping it"
   else echo "station.prev has no verified marker, or is not the old station: rm -rf it and ~/station.prev.ok, then run this block again"; exit 1; fi
 else
-  ok_old "$ROOT/station" || { echo "$ROOT/station is not the old station (no index.html, or already the new page): stop"; exit 1; }
+  ok_old "$STATION_DIR" || { echo "$STATION_DIR is not the old station (no index.html, or already the new page): stop"; exit 1; }
   rm -f "$HOME/station.prev.ok"
   trap 'rm -rf "$HOME/station.prev" "$HOME/station.prev.ok"; echo "interrupted, partial station copy removed: stop"; exit 1' HUP INT TERM
-  if mkdir -p "$HOME/station.prev" && cp -a "$ROOT/station/." "$HOME/station.prev/" && ok_old "$HOME/station.prev" && diff -rq "$ROOT/station" "$HOME/station.prev" && touch "$HOME/station.prev.ok"; then echo "station backup ok"
+  if mkdir -p "$HOME/station.prev" && cp -a "$STATION_DIR/." "$HOME/station.prev/" && ok_old "$HOME/station.prev" && diff -rq "$STATION_DIR" "$HOME/station.prev" && touch "$HOME/station.prev.ok"; then echo "station backup ok"
   else rm -rf "$HOME/station.prev" "$HOME/station.prev.ok"; echo "station backup FAILED, partial copy removed: stop"; exit 1; fi
   trap - HUP INT TERM
 fi
@@ -208,14 +217,14 @@ push the new page back. Run it in the SSH session of the **same account that too
 
 ```sh
 # web host (same account as step 0; the workbench timer must be stopped first)
-ROOT=/srv/public     # <root>, as in step 0
-DEPLOY=deploy        # the account that owns <root>/station (the one the workbench's rsync logs in as)
+STATION_DIR=/srv/public/station   # <root>/station, or <station-root> for the own-docroot layout (as in step 0)
+DEPLOY=deploy                     # the account that owns STATION_DIR (the one the workbench's rsync logs in as)
 (
-ROOT="${ROOT:?set ROOT to <root>}"; DEPLOY="${DEPLOY:?set DEPLOY to the account that owns <root>/station}"
+STATION_DIR="${STATION_DIR:?set STATION_DIR to <root>/station or <station-root>}"; DEPLOY="${DEPLOY:?set DEPLOY to the account that owns STATION_DIR}"
 P="${HOME:?}/station.prev"
 { [ -f "$HOME/station.prev.ok" ] && [ -f "$P/index.html" ] && ! grep -q 'qb/qb-station.css' "$P/index.html"; } || { echo "REFUSED: $P has no verified marker or is not the old station"; exit 1; }
-[ -d "$ROOT/station" ] || { echo "REFUSED: $ROOT/station is not a directory"; exit 1; }
-sudo rsync -rt --delete --chown="$DEPLOY:" --chmod=D755,F644 "$P/" "$ROOT/station/"
+[ -d "$STATION_DIR" ] || { echo "REFUSED: $STATION_DIR is not a directory"; exit 1; }
+sudo rsync -rt --delete --chown="$DEPLOY:" --chmod=D755,F644 "$P/" "$STATION_DIR/"
 )
 ```
 

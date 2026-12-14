@@ -1,41 +1,52 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-i7X55nJdLTqWnM75RMcZrg0SeW6gzRvMqJk1PxpM3EA='">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-DhItAwpcU0S4R2pC348bHNXN1cZzCrkEK4mEjivE6H0='">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
 <title>The Edition</title>
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:light dark;--bg:#f5f2ea;--fg:#142230;--dim:#465668;--link:#005b73;--title:#7a4500;--val:#115e2a;--line:#d4cbb8;--glow-t:none;--glow-v:none}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#ccc;--dim:#9aa7ba;--link:#26d6e6;--title:#ffc800;--val:#00dc3c;--line:#242424;--glow-t:0 0 10px rgba(255,200,0,.45);--glow-v:0 0 8px rgba(0,220,60,.35)}}
 *{box-sizing:border-box}
-html,body{height:100%}
-body{background:#000;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;color:#bbb;
-display:flex;flex-direction:column;align-items:center;padding:12px 12px 16px}
-a{color:#00becc}
-a:focus-visible{outline:3px solid #00becc;outline-offset:2px}
-header{width:100%;max-width:720px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+html,body{min-height:100%}
+body{background:var(--bg);margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--fg);
+display:flex;flex-direction:column;align-items:center;padding:8px 12px 16px}
+a{color:var(--link);text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--link);outline-offset:2px;border-radius:3px}
+header{width:100%;max-width:720px;display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;margin:0 0 6px}
 nav{font-size:13px}
-h1{font-size:15px;color:#ffc800;letter-spacing:3px;margin:0;font-weight:normal;
-text-shadow:0 0 10px rgba(255,200,0,.45)}
-#meta{width:100%;max-width:720px;font-size:12px;color:#7a8699;letter-spacing:1px;margin:0 0 10px;line-height:1.5}
-#meta b{color:#00dc3c;font-weight:normal;text-shadow:0 0 8px rgba(0,220,60,.35)}
+nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+h1{font-size:15px;color:var(--title);letter-spacing:3px;margin:0;font-weight:normal;text-shadow:var(--glow-t)}
+#meta{width:100%;max-width:720px;font-size:12px;color:var(--dim);letter-spacing:1px;margin:0 0 10px;line-height:1.5}
+#meta b{color:var(--val);font-weight:normal;text-shadow:var(--glow-v)}
 #meta span{margin-right:14px;overflow-wrap:anywhere}
 /* the frame: a dark bezel around the panel's 1200 x 1600 picture, scaled to fit the screen */
 #card{flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:flex-start;justify-content:center}
 #bezel{background:#0a0a0a;border:10px solid #1a1a1a;border-radius:10px;
-box-shadow:0 0 60px #000 inset,0 8px 40px rgba(0,0,0,.8);padding:8px;line-height:0}
+box-shadow:0 0 60px #000 inset,0 8px 40px rgba(0,0,0,.45);padding:8px;line-height:0}
 #pic{display:block;background:#f4f1e8;aspect-ratio:3/4;height:auto;
-width:min(calc(100vw - 60px),calc((100vh - 130px) * 3 / 4),720px)}
-#msg{color:#ffc800;font-size:14px;line-height:1.5;margin:10px 0 0}
+width:min(calc(100vw - 48px),calc((100vh - 150px) * 3 / 4),720px);
+width:min(calc(100vw - 48px),calc((100dvh - 150px) * 3 / 4),720px)}
+#msg{color:var(--title);font-size:14px;line-height:1.5;margin:10px 0 0}
+#links{width:100%;max-width:720px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 16px;
+margin:12px 0 0;padding-top:6px;border-top:1px solid var(--line)}
+@media (max-width:480px){#bezel{border-width:6px;padding:6px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head>
 <body>
 <header>
-  <nav><a href="./">&larr; Home</a></nav>
+  <nav aria-label="Primary"><a href="./">&larr; Home</a></nav>
   <h1>THE EDITION</h1>
 </header>
 <p id="meta" aria-live="polite"></p>
-<div id="card">
+<main id="card">
   <div id="bezel"></div>
-</div>
+</main>
 <p id="msg" role="status" hidden></p>
+{{- if fileExists "/edition-links.html" }}
+<nav id="links" aria-label="More pages">{{readFile "/edition-links.html"}}</nav>
+{{- end }}
 <script>
 "use strict";
 // The e-ink box publishes a new 1200 x 1600 picture every 2 hours at eink/current.png,
@@ -44,13 +55,14 @@ width:min(calc(100vw - 60px),calc((100vh - 130px) * 3 / 4),720px)}
 // (browsers slow timers in hidden tabs), so the EDITION line follows index.json closely.
 // The picture's ETag (or the time, when the server gives none) goes on its URL so a new
 // edition is never served from a cache.
-var REFRESH_MS = 2 * 60 * 1000, MAX_FIELD = 120;
+var REFRESH_MS = 2 * 60 * 1000, MIN_GAP_MS = 10 * 1000, MAX_FIELD = 120;
 // The picture element is made here, not in the markup: the pages' test allows no markup image.
 var pic = document.createElement("img");
 pic.id = "pic"; pic.width = 1200; pic.height = 1600; pic.alt = "The latest edition from the e-ink frame";
 document.getElementById("bezel").appendChild(pic);
 var meta = document.getElementById("meta"),
-    msg = document.getElementById("msg"), shown = null;
+    msg = document.getElementById("msg"), shown = null,
+    seq = 0, lastLoad = -Infinity;   // newest request wins; loads closer than MIN_GAP_MS are skipped
 
 function say(text) { msg.textContent = text; msg.hidden = !text; }
 
@@ -73,9 +85,11 @@ function when(v) {
                                       day: "numeric", hour: "numeric", minute: "2-digit"}) + " CT";
   } catch (e) { return t; }
 }
+// A failed or unusable read keeps the line already shown; it is replaced only when the
+// new index.json has at least one field to show.
 function showMeta(j) {
-  while (meta.firstChild) meta.removeChild(meta.firstChild);
   if (!j || typeof j !== "object" || Array.isArray(j)) return;
+  var spans = [];
   [["EDITION", when(j.time)], ["FORMAT", field(j.format)], ["INSPIRATION", field(j.inspiration)]]
     .forEach(function (p) {
       if (!p[1]) return;
@@ -83,19 +97,28 @@ function showMeta(j) {
       s.textContent = p[0] + " ";
       b.textContent = p[1];
       s.appendChild(b);
-      meta.appendChild(s);
+      spans.push(s);
     });
+  if (!spans.length) return;
+  while (meta.firstChild) meta.removeChild(meta.firstChild);
+  spans.forEach(function (s) { meta.appendChild(s); });
 }
 
 function load() {
+  var now = Date.now();
+  if (now - lastLoad < MIN_GAP_MS) return;   // quick tab switches: one load is enough
+  lastLoad = now;
+  var mine = ++seq;
   fetch("eink/index.json", {cache: "no-store"}).then(function (r) {
     if (!r.ok) throw new Error("status " + r.status);
     return r.json();
-  }).then(showMeta).catch(function () { showMeta(null); });   // optional: nothing shown without it
+  }).then(function (j) { if (mine === seq) showMeta(j); })
+    .catch(function () {});   // optional, and a failed read keeps the line already shown
   fetch("eink/current.png", {method: "HEAD", cache: "no-store"}).then(function (r) {
     if (!r.ok) throw new Error("status " + r.status);
     return r.headers.get("ETag") || r.headers.get("Last-Modified") || String(Date.now());
   }).catch(function () { return String(Date.now()); }).then(function (tag) {
+    if (mine !== seq) return;    // an older request answered late
     if (tag === shown) return;   // the same edition: leave the picture as it is
     shown = tag;
     pic.src = "eink/current.png?v=" + encodeURIComponent(tag);

@@ -1,13 +1,13 @@
 # Module: ticker-feed
 
 Serves small feeds (JSON or text) for a desk ticker, an e-ink frame or any display that polls: for example
-`banner.json`, `trivia.txt`, `facts.txt`. The web host only serves the files; a job on your LAN box makes them and
-pushes them in.
+`banner.json`, `trivia.txt`, `facts.txt`, and optional companion files like `trivia-yesterday.txt` or `names.json`.
+The web host only serves the files; a job on your LAN box makes them and pushes them in.
 
 | | |
 |---|---|
 | **Needs from core** | Caddy, the push-in publisher |
-| **Exposes** | `GET /<feed-files>` you list in the snippet, with short caching |
+| **Exposes** | `GET /<feed-files>` you list in the snippet, with short caching (dotfiles excluded) |
 | **Files** | `Caddyfile.snippet` |
 
 ## How it works
