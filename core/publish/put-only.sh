@@ -8,7 +8,13 @@
 # the byte cap (verifying exact <bytes> when supplied), sets mode 0644, and atomically replaces the
 # target. No delete verb, no folder creation, no symlink following.
 #
-# Requires Linux with GNU coreutils or BusyBox `head -c` and `mv -T`.
+# Names file: one exact relative path per line; blank lines and `#` lines are skipped. The line
+# `@archive-edition` also admits archive/<id>.png and archive/<id>-small.jpg, where <id> is
+# YYYY-MM-DD-HHMM-<slot> (UTC) and <slot> is am, pm or an even hour h00..h22. Those names are add-only:
+# an existing name is never replaced, an identical retry exits 0, and different bytes are refused.
+# An older copy of this script reads the line as a literal name that can never match (`@` is refused).
+#
+# Requires Linux with GNU coreutils or BusyBox `head -c`, `mv -T` and `ln -T`.
 set -eu
 
 # Keep character classes strictly ASCII and ${#NAME} in bytes regardless of caller locale.
@@ -103,7 +109,37 @@ if [ "$HAS_DECLARED" -eq 1 ]; then
     die "refused: declared size exceeds max size ($MAX_BYTES bytes)"
 fi
 
+# Return 0 only for archive/<id>.png or archive/<id>-small.jpg with a strictly valid <id>. The
+# fixed shape is checked first, so the field splits below can only see digits and the slot.
+is_archive_edition() {
+  case "$1" in
+    archive/*-small.jpg) id="${1#archive/}"; id="${id%-small.jpg}" ;;
+    archive/*.png) id="${1#archive/}"; id="${id%.png}" ;;
+    *) return 1 ;;
+  esac
+  case "$id" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-am) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-pm) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h0[02468]) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h1[02468]) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h2[02]) ;;
+    *) return 1 ;;
+  esac
+  rest="${id#*-}"
+  month="${rest%%-*}"
+  rest="${rest#*-}"
+  day="${rest%%-*}"
+  rest="${rest#*-}"
+  hhmm="${rest%%-*}"
+  case "$month" in 0[1-9]|1[0-2]) ;; *) return 1 ;; esac
+  case "$day" in 0[1-9]|[12][0-9]|3[01]) ;; *) return 1 ;; esac
+  case "$hhmm" in [01][0-9][0-5][0-9]|2[0-3][0-5][0-9]) ;; *) return 1 ;; esac
+  return 0
+}
+
+# Exact-name lines win and keep replace semantics; the directive only adds the add-only pattern.
 matched=0
+archive_on=0
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
     ''|'#'*) continue ;;
@@ -112,7 +148,15 @@ while IFS= read -r line || [ -n "$line" ]; do
     matched=1
     break
   fi
+  if [ "$line" = "@archive-edition" ]; then
+    archive_on=1
+  fi
 done < "$NAMES_FILE"
+ADD_ONLY=0
+if [ "$matched" -ne 1 ] && [ "$archive_on" -eq 1 ] && is_archive_edition "$NAME"; then
+  matched=1
+  ADD_ONLY=1
+fi
 [ "$matched" -eq 1 ] || die "refused: name not allowed"
 
 # Pin DEST_DIR and walk each subfolder with `cd -P`, verifying `pwd -P` at every hop so a
@@ -220,5 +264,23 @@ if [ -e "$TARGET" ] && [ ! -f "$TARGET" ]; then
 fi
 
 chmod 0644 -- "$TMP"
+
+if [ "$ADD_ONLY" -eq 1 ]; then
+  # link(2) never replaces an existing name, so a concurrent or earlier writer always wins; -T refuses
+  # linking into a directory. The temp name is removed by cleanup, leaving only the target link.
+  if ln -T -- "$TMP" "$TARGET" 2>/dev/null; then
+    exit 0
+  fi
+  if [ -L "$TARGET" ] || [ ! -e "$TARGET" ]; then
+    die "failed: could not link into place"
+  fi
+  [ -f "$TARGET" ] || die "refused: target is not a regular file"
+  # A lost SSH reply makes the publisher retry; identical bytes mean the earlier write landed.
+  if cmp -s -- "$TMP" "$TARGET"; then
+    exit 0
+  fi
+  die "refused: $NAME already exists with different content"
+fi
+
 mv -f -T -- "$TMP" "$TARGET"
 TMP=""

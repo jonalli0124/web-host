@@ -18,10 +18,12 @@ family page or a Paperboy frame you look at from home.
    `core/publish/authorized_keys.example`:
    - **Folder sync (`rrsync`):** uses `/usr/bin/rrsync /srv/site`.
    - **Single-file without rsync (`put-only.sh`):** install `core/publish/put-only.sh` at `/usr/local/bin/put-only.sh`
-     (mode `0755`; requires Linux GNU coreutils or BusyBox `head -c` and `mv -T`), create
+     (mode `0755`; requires Linux GNU coreutils or BusyBox `head -c`, `mv -T` and `ln -T`), create
      `/etc/web-host/put-<key>.names` with one allowed relative path per line (create any subfolders under `/srv/site`
      on the host beforehand), and optionally pass a per-key byte cap as the third argument (default `10485760` =
-     10 MiB). After an abrupt power loss or `SIGKILL`, remove any stale `0600` temp files with
+     10 MiB). A line `@archive-edition` also allows the add-only names `archive/<id>.png` and
+     `archive/<id>-small.jpg` (`<id>` is `YYYY-MM-DD-HHMM-<slot>` in UTC, `<slot>` is `am`, `pm` or `h00`..`h22` in even
+     hours): an existing name is never replaced, and a retry with the same bytes succeeds. After an abrupt power loss or `SIGKILL`, remove any stale `0600` temp files with
      `find /srv/site -name '.put-only.*' -mmin +60 -delete`.
 7. **Publish.** On the LAN box: `WEB_HOST=deploy@<web-host-ip> sh core/publish/push.sh <folder>` (for `rrsync`) or
    `WEB_HOST=deploy@<web-host-ip> sh core/publish/push.sh put <local-file> <remote-name>` (for `put-only.sh`).
