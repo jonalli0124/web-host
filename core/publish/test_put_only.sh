@@ -124,7 +124,7 @@ expect_fail() {
 assert_file_mode_644() {
   case_name="$1"
   path="$2"
-  mode=$(stat -c '%a' -- "$path")
+  mode=$(stat -c '%a' -- "$path" 2>/dev/null || echo missing)
   if [ "$mode" = "644" ]; then
     PASS=$((PASS + 1))
   else
@@ -400,6 +400,156 @@ if [ "$rc" -ne 0 ]; then
   PASS=$((PASS + 1))
 else
   printf 'FAIL [extra 4th arg]: expected refusal\n' >&2
+  FAIL=$((FAIL + 1))
+fi
+
+# --- @archive-edition add-only pattern ---
+# The directive enables one fixed pattern under archive/; names it admits are written add-only, while
+# exact-name lines (archive/index.json) keep the temp-then-rename replace.
+mkdir -p -- "$SITE/archive"
+NAMES_ARCH="$TMP_ROOT/archive.names"
+NAMES_NOARCH="$TMP_ROOT/archive-off.names"
+NAMES_ARCH_SPACED="$TMP_ROOT/archive-spaced.names"
+cat > "$NAMES_ARCH" <<'EOF'
+# Edition archive key
+@archive-edition
+archive/index.json
+EOF
+cat > "$NAMES_NOARCH" <<'EOF'
+archive/index.json
+EOF
+# A directive with stray whitespace must not enable the pattern (lines are compared exactly).
+printf ' @archive-edition\n@archive-edition \n' > "$NAMES_ARCH_SPACED"
+
+AID="2026-12-21-0930-am"
+expect_ok "archive new png accepted" "put archive/$AID.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+assert_file_eq "archive new png content" "$SITE/archive/$AID.png" "$PAYLOAD_BIN"
+assert_file_mode_644 "archive new png mode" "$SITE/archive/$AID.png"
+
+expect_ok "archive new small jpg accepted" "put archive/$AID-small.jpg" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V1"
+assert_file_eq "archive new small jpg content" "$SITE/archive/$AID-small.jpg" "$PAYLOAD_V1"
+assert_file_mode_644 "archive new small jpg mode" "$SITE/archive/$AID-small.jpg"
+
+BIN_BYTES=$(wc -c < "$PAYLOAD_BIN" | tr -d ' \t\r\n')
+expect_ok "archive pm slot with declared bytes" "put archive/2026-01-31-2359-pm.png $BIN_BYTES" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+expect_ok "archive even-hour slot h00" "put archive/2026-02-01-0000-h00.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+expect_ok "archive even-hour slot h22" "put archive/2026-12-31-2200-h22-small.jpg" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+
+# A lost SSH reply makes the publisher retry: identical bytes must succeed without a rewrite.
+expect_ok "archive identical retry exits 0" "put archive/$AID.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+assert_file_eq "archive identical retry content" "$SITE/archive/$AID.png" "$PAYLOAD_BIN"
+expect_ok "archive identical retry small jpg" "put archive/$AID-small.jpg" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V1"
+
+expect_fail "archive different-bytes retry refused" "put archive/$AID.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V2"
+assert_file_eq "archive different-bytes retry left original" "$SITE/archive/$AID.png" "$PAYLOAD_BIN"
+assert_file_mode_644 "archive different-bytes retry kept mode" "$SITE/archive/$AID.png"
+ARCH_ERR=$(SSH_ORIGINAL_COMMAND="put archive/$AID.png" sh "$PUT_ONLY" "$SITE" "$NAMES_ARCH" < "$PAYLOAD_V2" 2>&1 >/dev/null || true)
+case "$ARCH_ERR" in
+  *'already exists'*) PASS=$((PASS + 1)) ;;
+  *)
+    printf 'FAIL [archive different-bytes stderr message]: got %s\n' "$ARCH_ERR" >&2
+    FAIL=$((FAIL + 1))
+    ;;
+esac
+
+# Exact-name lines keep replace semantics even when the directive is on.
+expect_ok "archive index.json first write" "put archive/index.json" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V1"
+expect_ok "archive index.json replaces" "put archive/index.json" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V2"
+assert_file_eq "archive index.json replaced content" "$SITE/archive/index.json" "$PAYLOAD_V2"
+expect_ok "archive index.json replaces without directive" "put archive/index.json" "$SITE" "$NAMES_NOARCH" "" "$PAYLOAD_V1"
+assert_file_eq "archive index.json replaced content without directive" "$SITE/archive/index.json" "$PAYLOAD_V1"
+
+# Without the directive, pattern names are refused exactly as any unlisted name.
+expect_fail "archive name refused without directive" "put archive/2026-03-01-1200-pm.png" "$SITE" "$NAMES_NOARCH" "" "$PAYLOAD_BIN"
+expect_fail "archive name refused by default names file" "put archive/2026-03-01-1200-pm.png" "$SITE" "$NAMES" "" "$PAYLOAD_BIN"
+expect_fail "archive name refused with spaced directive" "put archive/2026-03-01-1200-pm.png" "$SITE" "$NAMES_ARCH_SPACED" "" "$PAYLOAD_BIN"
+if [ ! -e "$SITE/archive/2026-03-01-1200-pm.png" ]; then
+  PASS=$((PASS + 1))
+else
+  printf 'FAIL [archive refused without directive]: file was created\n' >&2
+  FAIL=$((FAIL + 1))
+fi
+
+# An older script compares `@archive-edition` as a literal name; it can never be a path, so it fails closed.
+expect_fail "directive line is not a usable name" "put @archive-edition" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V1"
+expect_fail "directive line under archive is not a usable name" "put archive/@archive-edition" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_V1"
+if [ ! -e "$SITE/@archive-edition" ] && [ ! -e "$SITE/archive/@archive-edition" ]; then
+  PASS=$((PASS + 1))
+else
+  printf 'FAIL [directive as name]: created a file named after the directive\n' >&2
+  FAIL=$((FAIL + 1))
+fi
+
+for bad in \
+  "archive/2026-12-21-0930-h01.png" \
+  "archive/2026-12-21-0930-h24.png" \
+  "archive/2026-12-21-0930-h2.png" \
+  "archive/2026-12-21-0930-h000.png" \
+  "archive/2026-12-21-0930-AM.png" \
+  "archive/2026-12-21-0930-amx.png" \
+  "archive/2026-12-21-0930-.png" \
+  "archive/2026-13-21-0930-am.png" \
+  "archive/2026-00-21-0930-am.png" \
+  "archive/2026-12-00-0930-am.png" \
+  "archive/2026-12-32-0930-am.png" \
+  "archive/2026-12-21-2430-am.png" \
+  "archive/2026-12-21-0960-am.png" \
+  "archive/226-12-21-0930-am.png" \
+  "archive/20261-12-21-0930-am.png" \
+  "archive/2026-1-21-0930-am.png" \
+  "archive/2026-12-21-930-am.png" \
+  "archive/2026-12-21-0930.png" \
+  "archive/2026-12-21-0930-am.jpg" \
+  "archive/2026-12-21-0930-am-small.png" \
+  "archive/2026-12-21-0930-am.jpeg" \
+  "archive/2026-12-21-0930-am.PNG" \
+  "archive/2026-12-21-0930-am.png.png" \
+  "archive/2026-12-21-0930-am-small-small.jpg" \
+  "archive/2026-12-21-0930-am-big.jpg" \
+  "archive/x/2026-12-21-0930-am.png" \
+  "archive/2026-12-21-0930-am/x.png" \
+  "archive/../2026-12-21-0930-am.png" \
+  "archive/..2026-12-21-0930-am.png" \
+  "archive//2026-12-21-0930-am.png" \
+  "archive/.2026-12-21-0930-am.png" \
+  "Archive/2026-12-21-0930-am.png" \
+  "archives/2026-12-21-0930-am.png" \
+  "2026-12-21-0930-am.png" \
+  "eink/2026-12-21-0930-am.png" \
+  "archive/index2.json"
+do
+  expect_fail "archive malformed $bad" "put $bad" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+done
+CMD_ARCH_NL=$(printf 'put archive/2026-12-21-0930-pm.png\nx')
+CMD_ARCH_NL="${CMD_ARCH_NL%x}"
+expect_fail "archive name with trailing newline" "$CMD_ARCH_NL" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+if [ ! -e "$SITE/archive/2026-12-21-0930-pm.png" ] && [ ! -e "$SITE/archive/x" ]; then
+  PASS=$((PASS + 1))
+else
+  printf 'FAIL [archive malformed]: a refused name was created\n' >&2
+  FAIL=$((FAIL + 1))
+fi
+
+# Hostile targets on pattern names: never follow a symlink, never link into a directory.
+ln -s -- "$OUTSIDE/secret.txt" "$SITE/archive/2026-04-01-0800-h08.png"
+expect_fail "archive target is symlink" "put archive/2026-04-01-0800-h08.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+assert_file_eq "archive symlink target untouched" "$OUTSIDE/secret.txt" "$TMP_ROOT/expected-outside"
+ln -s -- "$OUTSIDE/archive-dangling.png" "$SITE/archive/2026-04-01-0800-h10.png"
+expect_fail "archive target is dangling symlink" "put archive/2026-04-01-0800-h10.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+mkdir -p -- "$SITE/archive/2026-04-01-0800-h12.png"
+expect_fail "archive target is directory" "put archive/2026-04-01-0800-h12.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_BIN"
+if [ ! -e "$OUTSIDE/archive-dangling.png" ] && [ -z "$(ls -A -- "$SITE/archive/2026-04-01-0800-h12.png")" ]; then
+  PASS=$((PASS + 1))
+else
+  printf 'FAIL [archive hostile targets]: wrote through symlink or into directory\n' >&2
+  FAIL=$((FAIL + 1))
+fi
+expect_fail "archive empty input" "put archive/2026-04-01-0800-h14.png" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_EMPTY"
+expect_fail "archive truncated transfer" "put archive/2026-04-01-0800-h14.png 16" "$SITE" "$NAMES_ARCH" "" "$PAYLOAD_10"
+if [ ! -e "$SITE/archive/2026-04-01-0800-h14.png" ]; then
+  PASS=$((PASS + 1))
+else
+  printf 'FAIL [archive failed upload]: partial file was linked into place\n' >&2
   FAIL=$((FAIL + 1))
 fi
 
