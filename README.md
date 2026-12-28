@@ -20,6 +20,7 @@ setup needs and **optional modules** you add one by one. It is cheap to run and 
 |---|---|---|
 | [`core/`](core/) | yes | Caddyfile template, firewall template, push-in publisher, health check |
 | [`modules/edition/`](modules/edition/) | optional | Shows a [Paperboy](https://github.com/jonalli0124/paperboy) e-ink edition: `/eink/current.png` and an Edition page whose date line follows `index.json` |
+| [`modules/edition-archive/`](modules/edition-archive/) | optional | Past editions for 30 days: a page to swipe back through, an add-only upload, an hourly prune on the host |
 | [`modules/ticker-feed/`](modules/ticker-feed/) | optional | Serves small JSON or text feeds for a desk ticker or display |
 | [`modules/design/`](modules/design/) | optional | Serves self-hosted design files and a strict policy for the root page (stage 1: `/` and `/index.html` only) |
 | [`modules/design-station/`](modules/design-station/) | optional | A strict policy for the crew station (`/station/*`), stage 2 of the design go-live |

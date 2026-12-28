@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-5j6/RTWOhuCSmnOX77gLDikdnMkxG6ZzH8NLYRLsIh0='">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Past editions</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{background:#000;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;color:#bbb;
+display:flex;flex-direction:column;align-items:center;padding:12px 12px 16px}
+a{color:#00becc}
+a:focus-visible,button:focus-visible{outline:3px solid #00becc;outline-offset:2px}
+header{width:100%;max-width:720px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+nav{font-size:13px}
+h1{font-size:15px;color:#ffc800;letter-spacing:3px;margin:0;font-weight:normal}
+#meta{width:100%;max-width:720px;font-size:12px;color:#7a8699;line-height:1.5;margin:0 0 10px}
+#meta span{margin-right:14px;overflow-wrap:anywhere}
+#steps{width:100%;max-width:720px;display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;font-size:13px}
+button{font:inherit;color:#00becc;background:#111;border:1px solid #333;border-radius:6px;min-height:44px;min-width:96px}
+button:disabled{color:#555}
+#bezel{background:#0a0a0a;border:10px solid #1a1a1a;border-radius:10px;padding:8px;line-height:0;touch-action:pan-y pinch-zoom}
+#pic{display:block;background:#f4f1e8;aspect-ratio:3/4;height:auto;width:min(calc(100vw - 60px),720px)}
+#msg{color:#ffc800;font-size:14px;line-height:1.5;margin:10px 0 0}
+</style></head>
+<body>
+<header>
+  <nav><a href="./">&larr; Home</a></nav>
+  <h1>PAST EDITIONS</h1>
+</header>
+<div id="steps"></div>
+<p id="meta" aria-live="polite"></p>
+<div id="bezel"></div>
+<p id="msg" role="status" hidden></p>
+<script>
+"use strict";
+// archive/index.json lists the editions, newest first. An edition's id is YYYY-MM-DD-HHMM-<slot> in UTC, and its
+// files are archive/<id>.png (kept 7 days) and archive/<id>-small.jpg (kept 30 days). Every value in the index is
+// untrusted: an id must have that exact form, and the other fields are shown only as text.
+var FULL_MS = 7 * 24 * 60 * 60 * 1000, MAX_FIELD = 120, SWIPE_PX = 50;
+var ID = /^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)-(am|pm|h[012][02468])$/;
+var list = [], at = 0;
+
+function make(tag, id, text) {
+  var node = document.createElement(tag);
+  if (id) node.id = id;
+  if (text) node.textContent = text;
+  return node;
+}
+var steps = document.getElementById("steps"), meta = document.getElementById("meta"), msg = document.getElementById("msg");
+var older = make("button", "older", "\u2190 Older"), place = make("span", "place"), newer = make("button", "newer", "Newer \u2192");
+older.type = newer.type = "button";
+steps.append(older, place, newer);
+// The picture element is made here, not in the markup.
+var pic = make("img", "pic");
+pic.width = 1200; pic.height = 1600;
+document.getElementById("bezel").appendChild(pic);
+
+function say(text) { msg.textContent = text; msg.hidden = !text; }
+function field(v) {
+  if (typeof v === "number" && isFinite(v)) return String(v);
+  if (typeof v !== "string") return "";
+  v = v.trim();
+  return v.length > MAX_FIELD ? v.slice(0, MAX_FIELD) + "\u2026" : v;
+}
+function timeOf(id) {
+  var m = ID.exec(id);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN;
+}
+
+function show() {
+  var entry = list[at], time = timeOf(entry.id);
+  // The full picture only while the host still has it, and not on a narrow screen.
+  var small = Date.now() - time >= FULL_MS || window.matchMedia("(max-width: 600px)").matches;
+  var when = new Date(time).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  while (meta.firstChild) meta.removeChild(meta.firstChild);
+  [when, field(entry.format), field(entry.inspiration)].forEach(function (text) {
+    if (text) meta.appendChild(make("span", "", text));
+  });
+  place.textContent = (at + 1) + " of " + list.length;
+  older.disabled = at >= list.length - 1;
+  newer.disabled = at <= 0;
+  say("");
+  pic.alt = "The edition of " + when;
+  pic.dataset.other = "archive/" + entry.id + (small ? ".png" : "-small.jpg");
+  pic.src = "archive/" + entry.id + (small ? "-small.jpg" : ".png");
+}
+function step(by) {
+  var next = Math.min(list.length - 1, Math.max(0, at + by));
+  if (next === at) return;
+  at = next;
+  show();
+}
+
+// One try with the other size: the host may have pruned one of them.
+pic.addEventListener("error", function () {
+  var other = pic.dataset.other;
+  delete pic.dataset.other;
+  if (other) pic.src = other;
+  else say("This edition is no longer here.");
+});
+older.addEventListener("click", function () { step(1); });
+newer.addEventListener("click", function () { step(-1); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowLeft") step(1);
+  if (e.key === "ArrowRight") step(-1);
+});
+var down = null;
+pic.addEventListener("pointerdown", function (e) { down = e.clientX; });
+pic.addEventListener("pointerup", function (e) {
+  if (down === null) return;
+  var moved = e.clientX - down;
+  down = null;
+  // Swipe as through a stack of pages: to the right for an older one.
+  if (Math.abs(moved) >= SWIPE_PX) step(moved > 0 ? 1 : -1);
+});
+pic.addEventListener("pointercancel", function () { down = null; });
+pic.draggable = false;
+
+fetch("archive/index.json", {cache: "no-store"}).then(function (r) {
+  if (!r.ok) throw new Error("status " + r.status);
+  return r.json();
+}).then(function (index) {
+  var editions = index && Array.isArray(index.editions) ? index.editions : [];
+  list = editions.filter(function (e) { return e && typeof e.id === "string" && ID.test(e.id); });
+  if (!list.length) throw new Error("empty");
+  show();
+}).catch(function () {
+  older.disabled = newer.disabled = true;
+  say("No past editions yet.");
+});
+</script>
+</body>
+</html>
