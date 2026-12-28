@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-5j6/RTWOhuCSmnOX77gLDikdnMkxG6ZzH8NLYRLsIh0='">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-D8bovF2yc+/R1zT+GGxjVabY3Lzt/BLK0aVyeilWLko='">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Past editions</title>
 <style>
@@ -37,7 +37,7 @@ button:disabled{color:#555}
 // files are archive/<id>.png (kept 7 days) and archive/<id>-small.jpg (kept 30 days). Every value in the index is
 // untrusted: an id must have that exact form, and the other fields are shown only as text.
 var FULL_MS = 7 * 24 * 60 * 60 * 1000, MAX_FIELD = 120, SWIPE_PX = 50;
-var ID = /^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)-(am|pm|h[012][02468])$/;
+var ID = /^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)-(am|pm|h[01][02468]|h2[02])$/;
 var list = [], at = 0;
 
 function make(tag, id, text) {
@@ -85,6 +85,7 @@ function show() {
   pic.src = "archive/" + entry.id + (small ? "-small.jpg" : ".png");
 }
 function step(by) {
+  if (!list.length) return;
   var next = Math.min(list.length - 1, Math.max(0, at + by));
   if (next === at) return;
   at = next;

@@ -4,7 +4,7 @@ handle @archive_page {
 	header Cache-Control "no-store, max-age=0"
 	# The script hash must equal the one in archive.html's meta tag (README: how to compute it). Change both in the
 	# same commit as the script, or the page's script is blocked.
-	header Content-Security-Policy "default-src 'none'; script-src 'sha256-5j6/RTWOhuCSmnOX77gLDikdnMkxG6ZzH8NLYRLsIh0='; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'"
+	header Content-Security-Policy "default-src 'none'; script-src 'sha256-D8bovF2yc+/R1zT+GGxjVabY3Lzt/BLK0aVyeilWLko='; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'"
 	file_server
 }
 
@@ -20,7 +20,7 @@ handle @archive_index {
 
 # The pictures have add-only names, so a name never changes its bytes.
 @archive_picture {
-	path_regexp ^/archive/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}-(am|pm|h[012][02468])(\.png|-small\.jpg)$
+	path_regexp ^/archive/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}-(am|pm|h([01][02468]|2[02]))(\.png|-small\.jpg)$
 	method GET HEAD
 }
 handle @archive_picture {

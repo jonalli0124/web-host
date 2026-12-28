@@ -3,7 +3,7 @@
 # Usage: archive-prune.sh <archive-folder>      (for example /srv/site/archive)
 #
 # The age of a picture comes from the date in its name (UTC), never from its mtime:
-#   <id>.png         removed after 7 days, and only when <id>-small.jpg is there
+#   <id>.png         removed after 7 days when <id>-small.jpg is there as a file, after 30 days in any case
 #   <id>-small.jpg   removed after 30 days
 # Each delete is printed (the journal or cron mail keeps it). index.json is never read or written. A file whose
 # name is not an edition name, and a symlink, stays.
@@ -24,7 +24,8 @@ when() {
   case "$1" in
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-am) ;;
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-pm) ;;
-    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h[012][02468]) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h[01][02468]) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]-h2[02]) ;;
     *) return 1 ;;
   esac
   printf '%s' "${1%-*}" | tr -d -
@@ -41,8 +42,10 @@ for file in "$DIR"/*.png; do
   name="${file##*/}"
   id="${name%.png}"
   at=$(when "$id") || continue
-  [ -f "$DIR/$id-small.jpg" ] || continue
-  if [ "$at" -lt "$FULL_CUT" ]; then remove "$file"; fi
+  small="$DIR/$id-small.jpg"
+  if [ "$at" -lt "$SMALL_CUT" ]; then remove "$file"
+  elif [ "$at" -lt "$FULL_CUT" ] && [ -f "$small" ] && [ ! -L "$small" ]; then remove "$file"
+  fi
 done
 for file in "$DIR"/*-small.jpg; do
   [ -f "$file" ] && [ ! -L "$file" ] || continue

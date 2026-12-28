@@ -35,10 +35,17 @@ class Prune(unittest.TestCase):
                 os.utime(folder / name, (0, 0))  # an old mtime must not matter
             old = ident(400, now)
             (folder / f"{old}-small.jpg").symlink_to(folder / "index.json")
+            # A full picture whose small copy never came goes after 30 days; a symlink is no small copy.
+            orphan, linked = ident(40, now), ident(10, now)
+            for name in (f"{orphan}.png", f"{linked}.png", "2001-01-01-0000-h28-small.jpg", "2001-01-01-0000-h22-small.jpg"):
+                (folder / name).write_text("invented")
+            (folder / f"{linked}-small.jpg").symlink_to(folder / "index.json")
+            names += [f"{linked}.png", f"{linked}-small.jpg", "2001-01-01-0000-h28-small.jpg"]
             run = subprocess.run(["sh", str(HERE / "archive-prune.sh"), tmp], capture_output=True, text=True,
                                  env={**os.environ, "NOW": str(int(now.timestamp()))}, check=True)
             gone = {f"{week}.png", f"{month}.png", f"{month}-small.jpg"}
             self.assertEqual({p.name for p in folder.iterdir()}, set(names) - gone | {f"{old}-small.jpg"})
+            gone |= {f"{orphan}.png", "2001-01-01-0000-h22-small.jpg"}
             self.assertEqual(sorted(run.stdout.split("\n")[:-1]), sorted(f"archive-prune: removed {n}" for n in gone))
 
 

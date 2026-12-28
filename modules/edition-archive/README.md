@@ -42,13 +42,14 @@ python3 modules/edition-archive/archive-publish.py --state ~/archive-index.json 
 
 The publisher needs both pictures; make the small JPEG with the tool that you use for pictures. It uploads the two
 pictures and then the index, so the index never names a file that is not there. When an upload fails, the source
-copy stays as it was; run the same command again with the same `--time` and identical files.
+copy stays as it was; run the same command again with the same `--time` and identical files. Run one publisher at
+a time.
 
 ## How it ages
 
 The publisher writes the index and drops entries older than 30 days. The host never reads or writes it. The prune
 goes by the date in the file name, never by mtime, and prints each delete: a full picture after 7 days when its
-small copy is there, a small copy after 30 days. The page asks for the small copy when an edition is 7 days old or
+small copy is there (after 30 days also without it), a small copy after 30 days. The page asks for the small copy when an edition is 7 days old or
 the screen is narrow, and tries the other size once when a file is gone.
 
 The page pins its script by a `sha256` hash, in its own `<meta>` Content-Security-Policy and in the header that
