@@ -1,0 +1,17 @@
+# Module: design-station (own-docroot layout). Use this instead of Caddyfile.snippet when the station lives in its own
+# folder (<station-root>) rather than <root>/station. Put inside the site block, before file_server (or `import` it,
+# after modules/design if that is installed; the two do not overlap).
+#
+# Replace <station-root> with the station's directory on the web host. Keeps private data and hidden files 404 and sets
+# the same strict policy as Caddyfile.snippet (files from this site only, no inline code, no data: images, no fonts).
+
+redir /station /station/ 308
+
+handle_path /station/* {
+	root * <station-root>
+	@station_hidden path *private* */.*
+	respond @station_hidden 404
+	header Cache-Control "no-cache"
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	file_server
+}
